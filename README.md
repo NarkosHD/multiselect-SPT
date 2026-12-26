@@ -1,0 +1,67 @@
+# MultiSelect
+
+Select several inventory items and move them together, like files in Windows Explorer. For **SPT 5.0**, client only.
+
+## Features
+
+| Action | Result |
+|---|---|
+| **Shift + click** | Adds an item to the selection, or removes it |
+| **Drag from an empty space** | Draws a selection box. Hold Shift to add to the current selection |
+| **Drag a selected item** | Moves the whole group into a grid, keeping its layout, or into a container |
+| **Ctrl + click a selected item** | Quick-moves the whole group |
+| **Click elsewhere, or close the screen** | Clears the selection |
+
+- If there is not enough space, what fits is moved. The rest stays where it was, still selected.
+- The number of selected items is shown next to the cursor while dragging.
+- Works in the stash, in raid, and in the item transfer screens.
+- Uses the game's own inventory operations, so the server validates every move.
+
+There is nothing to configure.
+
+## Requirements
+
+- SPT 5.0.x
+
+## Installation
+
+1. Close the game.
+2. Download `MultiSelect-1.0.0.zip` from the [Releases page](https://github.com/NarkosHD/multiselect-SPT/releases).
+3. Extract it into the SPT folder, the one with `EscapeFromTarkov.exe`.
+4. Start the game from the SPT launcher.
+
+To uninstall, delete `BepInEx/plugins/MultiSelect`.
+
+## Limitations
+
+- Only items inside grids can be selected, not equipped ones.
+- Groups cannot be sold, discarded or equipped.
+- A group cannot be dropped on the sorting table or merged into a stack.
+- Shift + click no longer sends items to the sorting table.
+- While dragging a group, there is no preview of where each item will land.
+
+## Compatibility
+
+**UI Fixes** already includes its own multi-select. MultiSelect does not load when UI Fixes is installed.
+
+## Troubleshooting
+
+Messages are in `BepInEx/LogOutput.log`. When the mod is loaded, the log contains `MultiSelect ready`. Attach that file when you report a problem.
+
+## Building
+
+Requires PowerShell 7, the .NET 10 SDK and an SPT 5.0 installation that has been started at least once.
+
+```powershell
+pwsh -File build.ps1 -SptDir "D:\SPT"
+```
+
+This runs the tests, builds the mod and creates the zip in `dist`. Add `-Install` to also copy the mod into that SPT folder.
+
+## Credits
+
+Based on the multi-select of [UI Fixes](https://github.com/tyfon7/UIFixes) by Tyfon, and on its [SPT 5.0 port](https://github.com/Avehulian/UIFixes) by Avehulian, both under the MIT License.
+
+Made with the help of [Claude](https://claude.com/claude-code), Anthropic's AI assistant.
+
+Released under the [MIT License](LICENSE).

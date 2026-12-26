@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MultiSelect</AssemblyName>
+    <RootNamespace>MultiSelect</RootNamespace>
+    <AssemblySearchPaths>$(SptDir)\BepInEx\core;$(SptDir)\BepInEx\interop;$(SptDir)\BepInEx\plugins\sptushonka;$(AssemblySearchPaths)</AssemblySearchPaths>
+  </PropertyGroup>
+  <ItemDefinitionGroup><Reference><Private>false</Private></Reference></ItemDefinitionGroup>
+  <ItemGroup>
+    <Reference Include="0Harmony;BepInEx.Core;BepInEx.Unity.IL2CPP;Il2CppInterop.Runtime;SPTushonka.Reflection" />
+    <Reference Include="Il2Cppmscorlib;Il2CppSystem;Il2CppSystem.Core;Assembly-CSharp;Comfort;Comfort.Unity;CoreServices;Diz.Binding;ItemComponent.Types;ItemTemplate.Types;PlayerEnums;Sirenix.Serialization;Unity.TextMeshPro" />
+    <Reference Include="UnityEngine;UnityEngine.CoreModule;UnityEngine.IMGUIModule;UnityEngine.InputLegacyModule;UnityEngine.TextRenderingModule;UnityEngine.UI;UnityEngine.UIModule" />
+  </ItemGroup>
+</Project>

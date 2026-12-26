@@ -1,0 +1,175 @@
+using System.Reflection;
+using Diz.LanguageExtensions;
+using EFT.InventoryLogic;
+using EFT.UI;
+using EFT.UI.DragAndDrop;
+using HarmonyLib;
+using SPTushonka.Reflection.Patching;
+using UnityEngine.EventSystems;
+using Il2CppTask = Il2CppSystem.Threading.Tasks.Task;
+
+namespace MultiSelect;
+
+public abstract class Patch(Type type, string method) : ModulePatch
+{
+    protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(type, method);
+}
+
+public class CommonUIPatch() : Patch(typeof(CommonUI), nameof(CommonUI.Awake))
+{
+    [PatchPostfix]
+    public static void Postfix(CommonUI __instance)
+    {
+        __instance.InventoryScreen.transform.Find("Items Panel").gameObject.AddComponent<SelectionBox>();
+        __instance.ScavengerInventoryScreen.gameObject.AddComponent<SelectionBox>();
+        __instance.TransferItemsScreen.gameObject.AddComponent<SelectionBox>();
+        __instance.TransferItemsInRaidScreen.gameObject.AddComponent<SelectionBox>();
+    }
+}
+
+public class PointerDownPatch() : Patch(typeof(ItemView), nameof(ItemView.OnPointerDown))
+{
+    [PatchPostfix]
+    public static void Postfix(ItemView __instance, PointerEventData eventData)
+    {
+        if (!SelectionBox.Active) return;
+        if (eventData.button == PointerEventData.InputButton.Left && SelectionBox.ShiftOnly)
+        {
+            if (__instance is GridItemView view) Selection.Toggle(view);
+        }
+        else if (!Selection.Contains(__instance.Item))
+        {
+            Selection.Clear();
+        }
+    }
+}
+
+public class ItemClickPatch() : Patch(typeof(GridItemView), nameof(GridItemView.OnClick))
+{
+    [PatchPrefix]
+    public static bool Prefix(GridItemView __instance, PointerEventData.InputButton button)
+    {
+        if (!SelectionBox.Active || button != PointerEventData.InputButton.Left) return true;
+
+        // Already handled on mouse down; the game would send the item to the sorting table.
+        if (SelectionBox.ShiftOnly) return !Selection.CanSelect(__instance);
+
+        if (SelectionBox.CtrlOnly && Selection.IsGroup(__instance.Item))
+        {
+            GroupMove.Run(__instance.ItemController, GroupMove.Quick(__instance));
+            return false;
+        }
+
+        Selection.Clear();
+        return true;
+    }
+}
+
+public class BeginDragPatch() : Patch(typeof(ItemView), nameof(ItemView.OnBeginDrag))
+{
+    // A small mouse movement during Shift+click must not start a drag.
+    [PatchPrefix]
+    public static bool Prefix() => !SelectionBox.Active || !SelectionBox.ShiftOnly;
+}
+
+public class ItemViewInitPatch() : Patch(typeof(ItemView), nameof(ItemView.Init))
+{
+    [PatchPostfix]
+    public static void Postfix(ItemView __instance)
+    {
+        if (Selection.Count > 0 && __instance is GridItemView view) Selection.OnViewCreated(view);
+    }
+}
+
+public class ItemViewKillPatch() : Patch(typeof(ItemView), nameof(ItemView.Kill))
+{
+    [PatchPrefix]
+    public static void Prefix(ItemView __instance)
+    {
+        if (Selection.Count > 0 && __instance is GridItemView view) Selection.OnViewKilled(view);
+    }
+}
+
+public class GridCanAcceptPatch() : Patch(typeof(GridView), nameof(GridView.CanAccept))
+{
+    /// <summary>Null when the game must handle the drop itself, which includes the cases it always refuses.</summary>
+    internal static List<GroupMove.Step>? Plan(GridView view, DragItemContext drag, ItemContext? target)
+    {
+        if (!Selection.IsGroup(drag.Item) || drag.Item.CurrentAddress is not GridItemAddress from) return null;
+        if (view.Grid == null || view._nonInteractable || target is { ModificationAvailable: false }) return null;
+
+        // Over an item of the group: its cells are about to be freed.
+        var targetItem = target == null ? null : view.GetTargetItem(target);
+        if (targetItem != null && !Selection.Contains(targetItem))
+        {
+            return targetItem is CompoundItem { Grids.Length: > 0 } container and not SortingTable
+                ? GroupMove.ToContainer(view._itemController, container)
+                : [];
+        }
+
+        // shortcut: no group drop on the sorting table, it resizes while items move; handle it if someone needs it
+        if (view.Grid.ParentItem is SortingTable) return [];
+
+        var hovered = view.CalculateItemLocation(drag);
+        var at = from.LocationInGrid;
+        if (from.Grid.Pointer == view.Grid.Pointer && at.x == hovered.x && at.y == hovered.y && at.r == hovered.r) return null;
+        return GroupMove.ToGrid(view, drag);
+    }
+
+    [PatchPrefix]
+    public static bool Prefix(GridView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref OperationResult operation, ref bool __result)
+    {
+        var steps = Plan(__instance, itemContext, targetItemContext);
+        if (steps == null) return true;
+        __result = steps.Count > 0;
+        operation = __result
+            ? (steps.Find(s => s.Item.Id == itemContext.Item.Id) ?? steps[0]).Operation
+            : new Grid.NoFreeSpaceError(itemContext.Item, __instance.Grid);
+        return false;
+    }
+}
+
+public class GridAcceptItemPatch() : Patch(typeof(GridView), nameof(GridView.AcceptItem))
+{
+    [PatchPrefix]
+    public static bool Prefix(GridView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref Il2CppTask __result)
+    {
+        var steps = GridCanAcceptPatch.Plan(__instance, itemContext, targetItemContext);
+        if (steps == null) return true;
+        GroupMove.Run(__instance._itemController, steps);
+        __result = Il2CppTask.CompletedTask;
+        return false;
+    }
+}
+
+public class SlotCanAcceptPatch() : Patch(typeof(SlotView), nameof(SlotView.CanAccept))
+{
+    /// <summary>Drop on an equipped container, such as the backpack. Null when the game must handle the drop.</summary>
+    internal static List<GroupMove.Step>? Plan(SlotView view, DragItemContext drag, ItemContext? target) =>
+        Selection.IsGroup(drag.Item) && target is { ModificationAvailable: true } && target.Item is CompoundItem { Grids.Length: > 0 } container
+            ? GroupMove.ToContainer(view.ItemController, container)
+            : null;
+
+    [PatchPrefix]
+    public static bool Prefix(SlotView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref OperationResult operation, ref bool __result)
+    {
+        var steps = Plan(__instance, itemContext, targetItemContext);
+        if (steps == null) return true;
+        __result = steps.Count > 0;
+        operation = __result ? steps[0].Operation : new Grid.ModificationUnavailable(__instance.Slot);
+        return false;
+    }
+}
+
+public class SlotAcceptItemPatch() : Patch(typeof(SlotView), nameof(SlotView.AcceptItem))
+{
+    [PatchPrefix]
+    public static bool Prefix(SlotView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref Il2CppTask __result)
+    {
+        var steps = SlotCanAcceptPatch.Plan(__instance, itemContext, targetItemContext);
+        if (steps == null) return true;
+        GroupMove.Run(__instance.ItemController, steps);
+        __result = Il2CppTask.CompletedTask;
+        return false;
+    }
+}
