@@ -14,7 +14,7 @@ internal static class GroupMove
 {
     public record Step(Item Item, OperationResult Operation);
 
-    /// <summary>Drop on a grid: keeps the layout around the dragged item. Empty if the dragged item does not fit.</summary>
+    /// <summary>Drop on a grid: keeps the layout around the dragged item, or gathers the group in the free space nearby.</summary>
     public static List<Step> ToGrid(GridView view, DragItemContext drag)
     {
         var grid = view.Grid;
@@ -23,26 +23,56 @@ internal static class GroupMove
         var (dx, dy) = (hovered.x - origin.LocationInGrid.x, hovered.y - origin.LocationInGrid.y);
 
         // Read before planning, which moves the items.
-        var targets = new Dictionary<string, LocationInGrid>();
-        foreach (var item in Selection.Items)
+        var items = Selection.Items.OrderByDescending(i => i.Id == drag.Item.Id).ToList();
+        var pieces = new Dictionary<string, (Piece Piece, ItemRotation Rotation)>();
+        var layout = new Dictionary<string, Spot>();
+        foreach (var item in items)
         {
             var address = (GridItemAddress)item.CurrentAddress;
-            if (address.Grid.Pointer != origin.Grid.Pointer) continue;
-            var at = address.LocationInGrid;
-            targets[item.Id] = new LocationInGrid(at.x + dx, at.y + dy, at.r);
+            var at = item.Id == drag.Item.Id ? hovered : address.LocationInGrid;
+            var size = item.CalculateRotatedSize(at.r);
+            pieces[item.Id] = (new Piece(item.Id, size.X, size.Y), at.r);
+            if (item.Id == drag.Item.Id) layout[item.Id] = new Spot(at.x, at.y);
+            else if (address.Grid.Pointer == origin.Grid.Pointer) layout[item.Id] = new Spot(at.x + dx, at.y + dy);
         }
-        targets[drag.Item.Id] = hovered;
 
-        var steps = Plan(view._itemController, (item, tryMove) =>
-            targets.TryGetValue(item.Id, out var to) && to.x >= 0 && to.y >= 0 && tryMove(grid.CreateItemAddress(to)),
-            [grid, .. grid.ParentItem.Grids.Where(g => g.Pointer != grid.Pointer)]);
-        return steps.Any(s => s.Item.Id == drag.Item.Id) ? steps : [];
+        var dragged = pieces[drag.Item.Id].Piece;
+        var (centerX, centerY) = (hovered.x + dragged.Width / 2.0, hovered.y + dragged.Height / 2.0);
+        var spots = Placement.Arrange(UsedCells(grid, pieces.ContainsKey), [.. items.Select(i => pieces[i.Id].Piece)], layout, centerX, centerY);
+
+        bool MoveTo(Item item, Spot spot, Func<ItemAddress, bool> tryMove)
+        {
+            var rotation = pieces[item.Id].Rotation;
+            if (spot.Turned) rotation = rotation == ItemRotation.Horizontal ? ItemRotation.Vertical : ItemRotation.Horizontal;
+            if (item.CurrentAddress is GridItemAddress now && now.Grid.Pointer == grid.Pointer
+                && now.LocationInGrid.x == spot.X && now.LocationInGrid.y == spot.Y && now.LocationInGrid.r == rotation) return true;
+            return tryMove(grid.CreateItemAddress(new LocationInGrid(spot.X, spot.Y, rotation)));
+        }
+
+        return Plan(view._itemController, [grid, .. grid.ParentItem.Grids.Where(g => g.Pointer != grid.Pointer)],
+            (item, tryMove) => spots.TryGetValue(item.Id, out var spot) && MoveTo(item, spot, tryMove),
+            // The planned spot can stay taken, for example by a locked item of the group.
+            (item, tryMove) => Placement.Nearest(UsedCells(grid, id => id == item.Id), pieces[item.Id].Piece, centerX, centerY) is { } spot && MoveTo(item, spot, tryMove));
     }
 
     /// <summary>Drop on a container: fills its free space.</summary>
     public static List<Step> ToContainer(ItemController controller, CompoundItem container) =>
-        Plan(controller, null, [.. container.Grids]);
+        Plan(controller, [.. container.Grids]);
 
+    private static bool[,] UsedCells(Grid grid, Func<string, bool> ignore)
+    {
+        var used = new bool[grid.GridWidth, grid.GridHeight];
+        foreach (var item in grid.ContainedItems.Keys)
+        {
+            if (ignore(item.Id)) continue;
+            var at = grid.GetItemLocation(item);
+            var size = item.CalculateRotatedSize(at.r);
+            for (var x = at.x; x < Math.Min(at.x + size.X, grid.GridWidth); x++)
+                for (var y = at.y; y < Math.Min(at.y + size.Y, grid.GridHeight); y++)
+                    used[x, y] = true;
+        }
+        return used;
+    }
     /// <summary>The game's Ctrl+click destination for every selected item.</summary>
     public static List<Step> Quick(GridItemView clicked)
     {
@@ -75,13 +105,11 @@ internal static class GroupMove
         Singleton<GUISounds>.Instance.PlayItemSound(sound, EInventorySoundType.pickup, false);
     }
 
-    private static List<Step> Plan(ItemController controller, Func<Item, Func<ItemAddress, bool>, bool>? exact, List<Grid> grids) =>
+    private static List<Step> Plan(ItemController controller, List<Grid> grids, params Func<Item, Func<ItemAddress, bool>, bool>[] strategies) =>
         Simulate(controller, tryStep =>
         {
             bool TryMove(Item item, ItemAddress to) =>
                 !item.CheckAction(to).Failed && tryStep(item, simulate => ItemManipulator.Move(item, to, controller, simulate));
-
-            bool Exact(Item item) => exact != null && exact(item, to => TryMove(item, to));
 
             bool FreeSpace(Item item)
             {
@@ -95,7 +123,10 @@ internal static class GroupMove
                 return false;
             }
 
-            Placement.Run(Selection.Items, Exact, FreeSpace);
+            // Largest first, so that small items do not take the only space large enough.
+            Placement.Run(
+                Selection.Items.OrderByDescending(i => { var size = i.CalculateCellSize(); return size.X * size.Y; }),
+                [.. strategies.Select(s => (Func<Item, bool>)(item => s(item, to => TryMove(item, to)))), FreeSpace]);
         });
 
     private static List<Step> Simulate(ItemController controller, Action<Func<Item, Func<bool, OperationResult>, bool>> plan)

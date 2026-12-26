@@ -4,7 +4,7 @@ using Il2CppInterop.Runtime.Injection;
 
 namespace MultiSelect;
 
-[BepInPlugin("com.narkoshd.multiselect", "NarkosHD-MultiSelect", "1.0.0")]
+[BepInPlugin("com.narkoshd.multiselect", "NarkosHD-MultiSelect", "1.1.0")]
 [BepInIncompatibility("com.tyfon.uifixes")] // has its own multi-select on the same methods
 public class Plugin : BasePlugin
 {

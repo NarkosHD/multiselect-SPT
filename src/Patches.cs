@@ -98,15 +98,12 @@ public class GridCanAcceptPatch() : Patch(typeof(GridView), nameof(GridView.CanA
         if (!Selection.IsGroup(drag.Item) || drag.Item.CurrentAddress is not GridItemAddress from) return null;
         if (view.Grid == null || view._nonInteractable || target is { ModificationAvailable: false }) return null;
 
-        // Over an item of the group: its cells are about to be freed.
+        // Over any other item the group settles in the free space around it.
         var targetItem = target == null ? null : view.GetTargetItem(target);
-        if (targetItem != null && !Selection.Contains(targetItem))
+        if (targetItem is CompoundItem { Grids.Length: > 0 } container and not SortingTable && !Selection.Contains(targetItem))
         {
-            return targetItem is CompoundItem { Grids.Length: > 0 } container and not SortingTable
-                ? GroupMove.ToContainer(view._itemController, container)
-                : [];
+            return GroupMove.ToContainer(view._itemController, container);
         }
-
         // shortcut: no group drop on the sorting table, it resizes while items move; handle it if someone needs it
         if (view.Grid.ParentItem is SortingTable) return [];
 
