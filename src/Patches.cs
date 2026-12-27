@@ -47,8 +47,9 @@ public class PointerDownPatch() : Patch(typeof(ItemView), nameof(ItemView.OnPoin
 public class ItemClickPatch() : Patch(typeof(GridItemView), nameof(GridItemView.OnClick))
 {
     [PatchPrefix]
-    public static bool Prefix(GridItemView __instance, PointerEventData.InputButton button)
+    public static bool Prefix(GridItemView __instance, PointerEventData.InputButton button, out bool __state)
     {
+        __state = false;
         if (!SelectionBox.Active || button != PointerEventData.InputButton.Left) return true;
 
         // Already handled on mouse down; the game would send the item to the sorting table.
@@ -60,8 +61,41 @@ public class ItemClickPatch() : Patch(typeof(GridItemView), nameof(GridItemView.
             return false;
         }
 
-        Selection.Clear();
-        return true;
+        return __state = true;
+    }
+
+    // After the game's own handling: in pin or lock mode the click acts on the whole selection.
+    [PatchPostfix]
+    public static void Postfix(bool __state)
+    {
+        if (__state) Selection.Clear();
+    }
+}
+
+/// <summary>Both the context menu and the stash's pin and lock modes end up here, with the clicked item only.</summary>
+public class PinLockPatch() : Patch(typeof(ItemUiContext), nameof(ItemUiContext.SetPinLockState))
+{
+    private static bool _applying;
+
+    [PatchPrefix]
+    public static void Prefix(ItemUiContext __instance, Item item, EItemPinLockState state)
+    {
+        if (_applying || !Selection.IsGroup(item)) return;
+        _applying = true;
+        try
+        {
+            var before = item.PinLockState;
+            foreach (var other in Selection.Items)
+            {
+                // Unpinning must not unlock the locked items of the group, and vice versa.
+                if (other.Id == item.Id || other.PinLockState == state || (state == EItemPinLockState.Free && other.PinLockState != before)) continue;
+                __instance.SetPinLockState(other, state);
+            }
+        }
+        finally
+        {
+            _applying = false;
+        }
     }
 }
 

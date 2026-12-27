@@ -10,6 +10,7 @@ Select several inventory items and move them together, like files in Windows Exp
 | **Drag from an empty space** | Draws a selection box. Hold Shift to add to the current selection |
 | **Drag a selected item** | Moves the whole group into a grid or a container |
 | **Ctrl + click a selected item** | Quick-moves the whole group |
+| **Pin or lock a selected item** | Pins or locks the whole group. Unpinning and unlocking work the same way |
 | **Click elsewhere, or close the screen** | Clears the selection |
 
 - In a grid, the group keeps its layout if it fits. Otherwise the items settle in the free space closest to the drop point, turning when needed.
@@ -20,6 +21,20 @@ Select several inventory items and move them together, like files in Windows Exp
 
 There is nothing to configure.
 
+## Preview
+
+**Select and move a group**
+
+![A selection box picks seven items, which are dragged elsewhere and keep their layout](images/move.gif)
+
+**The group adapts to the free space**
+
+![The group is dropped where its layout does not fit, and the items fill the free cells nearby](images/adapt.gif)
+
+**Pin and lock the whole group**
+
+![Six selected items are pinned, then locked, from the context menu of one of them](images/pin-lock.gif)
+
 ## Requirements
 
 - SPT 5.0.x
@@ -27,7 +42,7 @@ There is nothing to configure.
 ## Installation
 
 1. Close the game.
-2. Download `MultiSelect-1.1.0.zip` from the [Releases page](https://github.com/NarkosHD/multiselect-SPT/releases).
+2. Download `MultiSelect-1.2.0.zip` from the [Releases page](https://github.com/NarkosHD/multiselect-SPT/releases).
 3. Extract it into the SPT folder, the one with `EscapeFromTarkov.exe`.
 4. Start the game from the SPT launcher.
 

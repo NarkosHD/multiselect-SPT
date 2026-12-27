@@ -33,7 +33,8 @@ internal static class Selection
         SelectionBox.Active
         && view is not TradingItemView and not SelectableSlotItemView and not RagfairNewOfferItemView
         && view.Item?.CurrentAddress is GridItemAddress
-        && view.IsInteractable && view.IsSearched && view.RemoveError.Value == null
+        && view.IsInteractable && view.IsSearched
+        && (view.RemoveError.Value == null || view.Item.PinLockState == EItemPinLockState.Locked) // to unlock a group
         && view.ItemContext != null && view.ItemContext.ViewType != EItemViewType.Empty;
 
     public static void Add(GridItemView view)
