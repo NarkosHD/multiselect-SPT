@@ -61,3 +61,8 @@ Check("occupied drop point uses free cells around it", ".Ax/..B", Arrange(["..x"
 Check("piece turns when it cannot fit as it is", "xWx/xWx/xWx", Arrange(["x.x", "x.x", "x.x"], [wide], new() { ["W"] = new(0, 1) }, 1.5, 1.5));
 Check("small dragged item gives way to a large one", "QQ/QQ/A.", Arrange(["..", "..", ".."], [a, big], new() { ["A"] = new(0, 1), ["Q"] = new(1, 1) }, 0.5, 1.5));
 Check("what does not fit is left out", 2.ToString(), Arrange(["..x"], [a, b, c], [], 0.5, 0.5).Count(char.IsLetter) - 1 + "");
+
+// Swap: the two destinations must not share a cell.
+Check("swap of adjacent items does not overlap", "False", Placement.Overlap(new(2, 0), a, new(0, 0), new("P", 2, 1)).ToString());
+Check("swap of a large item over its old place overlaps", "True", Placement.Overlap(new(1, 0), big, new(0, 0), new("P", 2, 1)).ToString());
+Check("turned piece is measured as turned", "False", Placement.Overlap(new(0, 0, true), wide, new(1, 0), b).ToString());

@@ -1,6 +1,6 @@
 # MultiSelect
 
-Select several inventory items and move them together, like files in Windows Explorer. For **SPT 5.0**, client only.
+Select several inventory items and move them together, like files in Windows Explorer, or drop an item onto another to swap them. For **SPT 5.0**, client only.
 
 ## Features
 
@@ -11,6 +11,8 @@ Select several inventory items and move them together, like files in Windows Exp
 | **Drag a selected item** | Moves the whole group into a grid or a container |
 | **Ctrl + click a selected item** | Quick-moves the whole group |
 | **Pin or lock a selected item** | Pins or locks the whole group. Unpinning and unlocking work the same way |
+| **Drag an item onto another** | The two items swap places |
+| **Drag a plate onto a body armor or armored rig** | Swaps it with the first compatible plate inside |
 | **Click elsewhere, or close the screen** | Clears the selection |
 
 - In a grid, the group keeps its layout if it fits. Otherwise the items settle in the free space closest to the drop point, turning when needed.
@@ -19,9 +21,21 @@ Select several inventory items and move them together, like files in Windows Exp
 - Works in the stash, in raid, and in the item transfer screens.
 - Uses the game's own inventory operations, so the server validates every move.
 
+Swapping works between grids, equipped gear, and the plate slots of the inspect window:
+
+- An item turns if that is what it takes to fit. If the two items cannot take each other's place, nothing happens.
+- The game's own actions come first: merging stacks, installing parts, storing items in containers. An item swaps with a container only if it could never go inside.
+- A plate goes into an empty plate slot first. To store one in the pockets of an armored rig, open the rig.
+- Locked items do not swap. Pinned items do, and are unpinned.
+- Hold Ctrl to split a stack as usual, without swapping.
+
 There is nothing to configure.
 
 ## Preview
+
+**Swap items and armor plates**
+
+![Two items swap places, then a plate is swapped with the one inside a body armor](images/swap.gif)
 
 **Select and move a group**
 
@@ -42,7 +56,7 @@ There is nothing to configure.
 ## Installation
 
 1. Close the game.
-2. Download `MultiSelect-1.2.0.zip` from the [Releases page](https://github.com/NarkosHD/multiselect-SPT/releases).
+2. Download `MultiSelect-1.3.0.zip` from the [Releases page](https://github.com/NarkosHD/multiselect-SPT/releases).
 3. Extract it into the SPT folder, the one with `EscapeFromTarkov.exe`.
 4. Start the game from the SPT launcher.
 
@@ -51,6 +65,8 @@ To uninstall, delete `BepInEx/plugins/MultiSelect`.
 ## Limitations
 
 - Only items inside grids can be selected, not equipped ones.
+- Swapping works between two items, not with a selected group.
+- Weapon parts cannot be swapped in raid.
 - Groups cannot be sold, discarded or equipped.
 - A group cannot be dropped on the sorting table or merged into a stack.
 - Shift + click no longer sends items to the sorting table.

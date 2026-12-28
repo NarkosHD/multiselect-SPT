@@ -158,6 +158,15 @@ public class GridCanAcceptPatch() : Patch(typeof(GridView), nameof(GridView.CanA
             : new Grid.NoFreeSpaceError(itemContext.Item, __instance.Grid);
         return false;
     }
+
+    [PatchPostfix]
+    public static void Postfix(GridView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref OperationResult operation, ref bool __result)
+    {
+        if (targetItemContext is not { ModificationAvailable: true } || __instance._nonInteractable) return;
+        // Repair kits act on the item under them.
+        if (__instance.ItemViews.TryGetValue(targetItemContext.Item.Id, out var view) && view.CanInteract(itemContext)) return;
+        __result |= Swap.TryReplace(__instance._itemController, itemContext, targetItemContext.Item, __instance.CalculateItemLocation(itemContext), ref operation);
+    }
 }
 
 public class GridAcceptItemPatch() : Patch(typeof(GridView), nameof(GridView.AcceptItem))
@@ -166,7 +175,12 @@ public class GridAcceptItemPatch() : Patch(typeof(GridView), nameof(GridView.Acc
     public static bool Prefix(GridView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref Il2CppTask __result)
     {
         var steps = GridCanAcceptPatch.Plan(__instance, itemContext, targetItemContext);
-        if (steps == null) return true;
+        if (steps == null)
+        {
+            if (!Swap.TryRun(__instance, __instance._itemController, itemContext, targetItemContext)) return true;
+            __result = Il2CppTask.CompletedTask;
+            return false;
+        }
         GroupMove.Run(__instance._itemController, steps);
         __result = Il2CppTask.CompletedTask;
         return false;
@@ -190,6 +204,15 @@ public class SlotCanAcceptPatch() : Patch(typeof(SlotView), nameof(SlotView.CanA
         operation = __result ? steps[0].Operation : new Grid.ModificationUnavailable(__instance.Slot);
         return false;
     }
+
+    [PatchPostfix]
+    public static void Postfix(SlotView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref OperationResult operation, ref bool __result)
+    {
+        // The target is missing when the game only asks which slots to light up for the dragged item.
+        if (targetItemContext is not { ModificationAvailable: true } || __instance.Slot?.ContainedItem is not { } contained) return;
+        if (targetItemContext.Item.Id != contained.Id || itemContext.Item is RepairKit) return;
+        __result |= Swap.TryReplace(__instance.ItemController, itemContext, contained, null, ref operation);
+    }
 }
 
 public class SlotAcceptItemPatch() : Patch(typeof(SlotView), nameof(SlotView.AcceptItem))
@@ -198,9 +221,42 @@ public class SlotAcceptItemPatch() : Patch(typeof(SlotView), nameof(SlotView.Acc
     public static bool Prefix(SlotView __instance, DragItemContext itemContext, ItemContext targetItemContext, ref Il2CppTask __result)
     {
         var steps = SlotCanAcceptPatch.Plan(__instance, itemContext, targetItemContext);
-        if (steps == null) return true;
+        if (steps == null)
+        {
+            if (!Swap.TryRun(__instance, __instance.ItemController, itemContext, targetItemContext)) return true;
+            __result = Il2CppTask.CompletedTask;
+            return false;
+        }
         GroupMove.Run(__instance.ItemController, steps);
         __result = Il2CppTask.CompletedTask;
         return false;
+    }
+}
+
+/// <summary>The game lights up in green the items that accept the dragged one: a swap, possible almost everywhere, must not count.</summary>
+public class AcceptHighlightPatch() : Patch(typeof(GridItemView), nameof(GridItemView.ShowAcceptHighlight))
+{
+    [PatchPrefix]
+    public static void Prefix() => Swap.Paused = true;
+
+    [PatchFinalizer]
+    public static void Finalizer() => Swap.Paused = false;
+}
+
+/// <summary>Unlike a move, the game's swap leaves the quick bar pointing at items that are no longer within reach.</summary>
+public class SwapUnbindPatch() : Patch(typeof(SwapResult), nameof(SwapResult.RaiseEvents))
+{
+    [PatchPostfix]
+    public static void Postfix(SwapResult __instance, IItemOwner controller, CommandStatus status)
+    {
+        if (status != CommandStatus.Succeed || controller is not InventoryController inventory) return;
+        foreach (var item in new[] { __instance.Item, __instance.Item2 })
+        {
+            if (item == null || inventory.IsAtBindablePlace(item)) continue;
+            var unbind = inventory.UnbindItemDirect(item, false);
+            if (unbind.Failed || unbind.Value == null) continue;
+            unbind.Value.RaiseEvents(controller, CommandStatus.Begin);
+            unbind.Value.RaiseEvents(controller, CommandStatus.Succeed);
+        }
     }
 }

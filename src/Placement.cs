@@ -67,6 +67,12 @@ public static class Placement
         return best;
     }
 
+    public static bool Overlap(Spot a, Piece pieceA, Spot b, Piece pieceB)
+    {
+        var ((widthA, heightA), (widthB, heightB)) = (Size(pieceA, a.Turned), Size(pieceB, b.Turned));
+        return a.X < b.X + widthB && b.X < a.X + widthA && a.Y < b.Y + heightB && b.Y < a.Y + heightA;
+    }
+
     private static Dictionary<string, Spot> Gather(bool[,] cells, IEnumerable<Piece> pieces, Dictionary<string, Spot> placed, double centerX, double centerY)
     {
         foreach (var piece in pieces)
