@@ -16,7 +16,7 @@ internal static class Swap
     /// <summary>Turns a drop the game refuses into a swap, when one is possible. The original result stays otherwise.</summary>
     public static bool TryReplace(ItemController controller, DragItemContext drag, Item? target, LocationInGrid? hovered, ref OperationResult operation)
     {
-        if (Paused || !SelectionBox.Active || target == null) return false;
+        if (Paused || !SelectionBox.Open || SelectionBox.Trading || !Settings.Swap.Value || target == null) return false;
         var item = drag.Item;
         if (item.Id == target.Id || target.IsChildOf(item) || Selection.IsGroup(item)) return false;
         if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) return false; // splits a stack
@@ -40,7 +40,7 @@ internal static class Swap
     /// <summary>Runs the drop if it is a swap. False when the game must handle it.</summary>
     public static bool TryRun(IContainerView view, ItemController controller, DragItemContext drag, ItemContext? target)
     {
-        if (!SelectionBox.Active || target == null || !view.CanAccept(drag, target, out var operation) || operation.Value is not SwapResult) return false;
+        if (!SelectionBox.Open || target == null || !view.CanAccept(drag, target, out var operation) || operation.Value is not SwapResult) return false;
         var sound = drag.Item.ItemSound;
         controller.RunNetworkTransaction(operation.Value, null);
         Singleton<GUISounds>.Instance.PlayItemSound(sound, EInventorySoundType.drop, false);

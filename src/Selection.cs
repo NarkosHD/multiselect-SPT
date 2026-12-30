@@ -31,7 +31,8 @@ internal static class Selection
 
     public static bool CanSelect(GridItemView view) =>
         SelectionBox.Active
-        && view is not TradingItemView and not SelectableSlotItemView and not RagfairNewOfferItemView
+        && (view is not TradingItemView || view is TradingPlayerItemView { _itemViewType: ETradingItemViewType.Person, _isBeingSold.Value: false })
+        && view is not SelectableSlotItemView and not RagfairNewOfferItemView
         && view.Item?.CurrentAddress is GridItemAddress
         && view.IsInteractable && view.IsSearched
         && (view.RemoveError.Value == null || view.Item.PinLockState == EItemPinLockState.Locked) // to unlock a group

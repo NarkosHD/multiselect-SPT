@@ -20,7 +20,12 @@ public class SelectionBox(IntPtr ptr) : MonoBehaviour(ptr)
     private bool _drawing;
     private List<string> _kept = [];
 
-    public static bool Active => _current != null;
+    /// <summary>A supported screen is open.</summary>
+    public static bool Open => _current != null;
+
+    public static bool Active => Open && Settings.MultiSelect.Value;
+
+    public static bool Trading { get; private set; }
 
     public static bool ShiftOnly => Held(KeyCode.LeftShift, KeyCode.RightShift) && !Held(KeyCode.LeftControl, KeyCode.RightControl) && !Held(KeyCode.LeftAlt, KeyCode.RightAlt);
 
@@ -28,12 +33,17 @@ public class SelectionBox(IntPtr ptr) : MonoBehaviour(ptr)
 
     private static bool Held(KeyCode left, KeyCode right) => Input.GetKey(left) || Input.GetKey(right);
 
-    public void OnEnable() => _current = this;
+    public void OnEnable()
+    {
+        _current = this;
+        Trading = GetComponent<TraderDealScreen>() != null;
+    }
 
     public void OnDisable()
     {
         _drawing = false;
         if (_current == this) _current = null;
+        GroupUnload.Stop();
         Selection.Clear();
     }
 
@@ -45,6 +55,13 @@ public class SelectionBox(IntPtr ptr) : MonoBehaviour(ptr)
 
     public void Update()
     {
+        GroupUnload.Update();
+        if (!Active)
+        {
+            _drawing = false;
+            return;
+        }
+
         Vector2 mouse = Input.mousePosition;
         if (Input.GetMouseButtonDown(0) && ItemUiContext.Instance.CurrentItemContext == null && !IsClickable(mouse))
         {

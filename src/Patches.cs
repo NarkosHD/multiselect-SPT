@@ -5,6 +5,7 @@ using EFT.UI;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
 using SPTushonka.Reflection.Patching;
+using UnityEngine;
 using UnityEngine.EventSystems;
 using Il2CppTask = Il2CppSystem.Threading.Tasks.Task;
 
@@ -25,6 +26,12 @@ public class CommonUIPatch() : Patch(typeof(CommonUI), nameof(CommonUI.Awake))
         __instance.TransferItemsScreen.gameObject.AddComponent<SelectionBox>();
         __instance.TransferItemsInRaidScreen.gameObject.AddComponent<SelectionBox>();
     }
+}
+
+public class MenuUIPatch() : Patch(typeof(MenuUI), nameof(MenuUI.Awake))
+{
+    [PatchPostfix]
+    public static void Postfix(MenuUI __instance) => __instance.TraderScreensGroup._traderDealScreen.gameObject.AddComponent<SelectionBox>();
 }
 
 public class PointerDownPatch() : Patch(typeof(ItemView), nameof(ItemView.OnPointerDown))
@@ -72,6 +79,63 @@ public class ItemClickPatch() : Patch(typeof(GridItemView), nameof(GridItemView.
     }
 }
 
+/// <summary>Trader screen: Ctrl+click puts the group on the table.</summary>
+public class TradingItemClickPatch() : Patch(typeof(TradingItemView), nameof(TradingItemView.OnClick))
+{
+    [PatchPrefix]
+    public static bool Prefix(TradingItemView __instance, PointerEventData.InputButton button, out bool __state)
+    {
+        __state = false;
+        if (!SelectionBox.Active || button != PointerEventData.InputButton.Left) return true;
+        if (SelectionBox.ShiftOnly) return !Selection.CanSelect(__instance);
+        if (SelectionBox.CtrlOnly && GroupSell.Applies(__instance.Item))
+        {
+            if (__instance._sourceContext.TradeMode != ETradeMode.Sale) __instance._sourceContext.ChangeMode(ETradeMode.Sale);
+            GroupSell.Run(__instance._traderAssortment);
+            return false;
+        }
+        return __state = true;
+    }
+
+    [PatchPostfix]
+    public static void Postfix(bool __state)
+    {
+        if (__state) Selection.Clear();
+    }
+}
+
+public class TradingTableCanAcceptPatch() : Patch(typeof(TradingTableGridView), nameof(TradingTableGridView.CanAccept))
+{
+    // The group is placed wherever there is room, so the hovered cells do not matter.
+    [PatchPostfix]
+    public static void Postfix(TradingTableGridView __instance, DragItemContext itemContext, ref bool __result)
+    {
+        if (GroupSell.Applies(itemContext.Item)) __result = GroupSell.CanSell(__instance._traderAssortment);
+    }
+}
+
+public class TradingTableHighlightPatch() : Patch(typeof(TradingTableGridView), nameof(TradingTableGridView.GetHighlightColor))
+{
+    [PatchPostfix]
+    public static void Postfix(TradingTableGridView __instance, DragItemContext itemContext, ref Color __result)
+    {
+        if (GroupSell.Applies(itemContext.Item)) __result = GroupSell.CanSell(__instance._traderAssortment) ? GridView.ValidMoveColor : GridView.InvalidOperationColor;
+    }
+}
+
+public class TradingTableAcceptItemPatch() : Patch(typeof(TradingTableGridView), nameof(TradingTableGridView.AcceptItem))
+{
+    [PatchPrefix]
+    public static bool Prefix(TradingTableGridView __instance, DragItemContext itemContext, ref Il2CppTask __result)
+    {
+        if (!GroupSell.Applies(itemContext.Item)) return true;
+        itemContext.DragCancelled();
+        GroupSell.Run(__instance._traderAssortment);
+        __result = Il2CppTask.CompletedTask;
+        return false;
+    }
+}
+
 /// <summary>Both the context menu and the stash's pin and lock modes end up here, with the clicked item only.</summary>
 public class PinLockPatch() : Patch(typeof(ItemUiContext), nameof(ItemUiContext.SetPinLockState))
 {
@@ -80,7 +144,7 @@ public class PinLockPatch() : Patch(typeof(ItemUiContext), nameof(ItemUiContext.
     [PatchPrefix]
     public static void Prefix(ItemUiContext __instance, Item item, EItemPinLockState state)
     {
-        if (_applying || !Selection.IsGroup(item)) return;
+        if (_applying || !Settings.GroupPinLock.Value || !Selection.IsGroup(item)) return;
         _applying = true;
         try
         {
@@ -97,6 +161,15 @@ public class PinLockPatch() : Patch(typeof(ItemUiContext), nameof(ItemUiContext.
             _applying = false;
         }
     }
+}
+
+public class UnloadAmmoPatch() : Patch(typeof(ItemUiContext), nameof(ItemUiContext.UnloadAmmo))
+{
+    [PatchPrefix]
+    public static void Prefix(ItemUiContext __instance, ItemContext itemContext) => GroupUnload.Prepare(__instance, itemContext);
+
+    [PatchPostfix]
+    public static void Postfix(ItemContext itemContext, Il2CppTask __result) => GroupUnload.Started(itemContext.Item, __result);
 }
 
 public class BeginDragPatch() : Patch(typeof(ItemView), nameof(ItemView.OnBeginDrag))
